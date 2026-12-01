@@ -16,23 +16,34 @@ button { cursor: pointer; }
 button:focus-visible, textarea:focus-visible { outline: 3px solid #0e6e6b; outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .app { height: 100dvh; display: flex; flex-direction: column; }
-.top {
-  display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  padding: 10px 14px; background: #fffdf9; border-bottom: 1px solid var(--line);
+.app-header {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 10px 12px;
+  padding: 8px 14px; background: #fffdf9; border-bottom: 1px solid var(--line);
+}
+.product-title {
+  margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; color: var(--ink);
+  white-space: nowrap; flex: none;
+}
+.app-header .langs { margin-left: auto; flex: none; }
+.store-bar {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between;
+  padding: 8px 14px; background: #fffdf9; border-bottom: 1px solid var(--line); flex: none;
 }
 .brand { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .mark { width: 36px; height: 36px; flex: none; }
 .eyebrow, .guest, .banner, .note { margin: 0; color: var(--muted); }
 .eyebrow { font-size: 18px; color: var(--ink); font-weight: 700; line-height: 1.2; }
 .guest { font-size: 12px; }
-.banner { flex: 1; font-size: 13px; text-align: center; }
-.top-actions, .composer-actions, .langs { display: flex; gap: 8px; align-items: center; }
+.banner { flex: 1 1 220px; font-size: 13px; text-align: center; min-width: 0; }
+.composer-actions, .langs { display: flex; gap: 8px; align-items: center; }
 .ghost, .langs button, .chips button {
   border: 1px solid var(--line); background: white; border-radius: 999px; padding: 8px 12px;
 }
 #send, .enter { background: var(--teal); color: white; border: 1px solid var(--teal); border-radius: 999px; padding: 8px 14px; }
 #send:disabled { opacity: 0.45; }
 .langs button[aria-pressed="true"] { background: var(--teal); color: white; border-color: var(--teal); }
+.section-panel { flex: 1; min-height: 0; }
+.demo-panel { display: flex; flex-direction: column; }
 .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
 .chat { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 #transcript { flex: 1; overflow: auto; padding: 16px 14px 8px; }
@@ -88,12 +99,11 @@ html[lang="zh-CN"] .diagram .lang-en { display: inline; visibility: hidden; }
 html[lang="zh-CN"] .diagram .lang-zh { display: inline; visibility: visible; }
 [hidden] { display: none !important; }
 .section-nav {
-  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  padding: 8px 14px; background: #fffdf9; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; min-width: 0;
 }
 .section-nav button {
   border: 1px solid var(--line); background: white; color: var(--ink);
-  border-radius: 999px; padding: 8px 14px; font-weight: 650;
+  border-radius: 999px; padding: 8px 14px; font-weight: 650; white-space: nowrap;
 }
 .section-nav button[aria-selected="true"] { background: var(--teal); color: white; border-color: var(--teal); }
 .section-panel.doc { overflow: auto; background: var(--paper); }
@@ -142,12 +152,21 @@ table.sample th { background: #f6f1e8; }
   .pillar-grid, .theme-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 800px) {
-  .banner { display: none; }
-  .top { align-items: flex-start; }
-  .top-actions { flex-wrap: wrap; justify-content: flex-end; }
   .columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 210px; }
   .trace-panel { border-left: 0; border-top: 1px solid var(--line); }
   .bubble.user .text { margin-left: 12%; }
   .scenario { grid-template-columns: minmax(0, 1fr) auto; }
   .scenario-copy { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .app-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title langs" "nav nav";
+    align-items: center; row-gap: 8px; column-gap: 8px;
+  }
+  .product-title { grid-area: title; font-size: 16px; }
+  .section-nav { grid-area: nav; gap: 6px; }
+  .section-nav button { padding: 6px 10px; }
+  .app-header .langs { grid-area: langs; margin-left: 0; justify-self: end; }
 }

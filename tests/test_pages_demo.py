@@ -7,6 +7,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 from shopassist.pages.build import build_site
@@ -274,6 +275,48 @@ class ProductEntryTest(unittest.TestCase):
 
 
 class ArchitectureEvaluationPageTest(unittest.TestCase):
+    def _assert_header_row(self, html: str, script: str, css: str) -> None:
+        dom = _Dom()
+        dom.feed(html)
+        header = dom.nodes["product-title"]["parent"]
+        self.assertEqual(header["tag"], "header")
+        self.assertIn("app-header", header["class"].split())
+        self.assertIs(dom.nodes["section-nav"]["parent"], header)
+        self.assertIs(dom.nodes["langs"]["parent"], header)
+        self.assertEqual(
+            [item for item in dom.order if item in {"product-title", "section-nav", "langs"}],
+            ["product-title", "section-nav", "langs"],
+        )
+        self.assertEqual("".join(dom.texts["product-title"]).strip(), "Shopping Assistant")
+        self.assertIn("<title>Shopping Assistant</title>", html)
+        self.assertLess(dom.order.index("langs"), dom.order.index("panel-demo"))
+        self.assertLess(dom.order.index("panel-demo"), dom.order.index("brand-name"))
+        self.assertLess(dom.order.index("brand-name"), dom.order.index("banner"))
+        self.assertLess(dom.order.index("banner"), dom.order.index("open-scenarios"))
+        self.assertLess(dom.order.index("open-scenarios"), dom.order.index("transcript"))
+        self.assertLess(dom.order.index("transcript"), dom.order.index("chips"))
+        for element_id in ("brand-name", "guest", "banner", "open-scenarios", "chips", "transcript", "trace-panel"):
+            ancestors = dom.nodes[element_id]["ancestors"]
+            self.assertTrue(any(item["id"] == "panel-demo" for item in ancestors), element_id)
+            self.assertFalse(any(item is header for item in ancestors), element_id)
+        for element_id in ("product-title", "section-nav", "langs"):
+            self.assertFalse(any(item["id"] == "panel-demo" for item in dom.nodes[element_id]["ancestors"]), element_id)
+            self.assertFalse(any("store-bar" in item.get("class", "").split() for item in dom.nodes[element_id]["ancestors"]))
+        self.assertIn('document.title = "Shopping Assistant"', script)
+        self.assertIn("config.brand", script)
+        self.assertNotIn('"#brand-name").textContent = document.title', script)
+        header_rule = _css_rule(css, ".app-header")
+        nav_rule = _css_rule(css, ".section-nav")
+        self.assertIn("display: flex", header_rule)
+        self.assertIn("flex-wrap: nowrap", header_rule)
+        self.assertNotIn("border-bottom", nav_rule)
+        self.assertNotIn("border-top", nav_rule)
+        self.assertIn("flex-wrap: nowrap", nav_rule)
+        narrow = css.split("@media (max-width: 720px)", 1)[1]
+        self.assertIn('grid-template-areas: "title langs" "nav nav"', narrow)
+        self.assertNotRegex(css, r"\.section-nav\s*\{[^}]*border-bottom")
+        self.assertNotIn(".banner { display: none", css)
+
     def test_sections_are_one_page_and_bilingual(self):
         html = (ROOT / "shopassist" / "pages" / "static" / "index.html").read_text(encoding="utf-8")
         script = (ROOT / "shopassist" / "pages" / "static" / "app.js").read_text(encoding="utf-8")
@@ -327,11 +370,13 @@ class ArchitectureEvaluationPageTest(unittest.TestCase):
         self.assertEqual(script.count("localStorage.setItem"), 1)
         body = _function_body(script, "showSection")
         self.assertIn("hidden", body)
+        self.assertIn("scenarios.close", body)
         self.assertNotIn("renderTranscript", body)
         self.assertNotIn("worker", body)
         self.assertNotIn("turns", body)
         self.assertIn("html[lang=\"zh-CN\"] .lang-zh", css)
         self.assertIn("[hidden] { display: none !important; }", css)
+        self._assert_header_row(html, script, css)
         diagrams = json.loads((ROOT / "shopassist" / "pages" / "static" / "diagrams.json").read_text(encoding="utf-8"))
         slots = set(re.findall(r'data-diagram="([^"]+)"', html))
         ids = {diagram["id"] for diagram in diagrams["diagrams"]}
@@ -376,6 +421,52 @@ class ArchitectureEvaluationPageTest(unittest.TestCase):
         self.assertNotIn("online_sample", sample["membership_counts"])
         self.assertTrue(sample["counts_are_not_additive"])
         self.assertGreater(sample["unique_case_count"], sample["counts"]["cases"])
+
+
+class _Dom(HTMLParser):
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+        self.nodes = {}
+        self.order = []
+        self.texts = {}
+        self._capture = None
+
+    def handle_starttag(self, tag, attrs):
+        attr = dict(attrs)
+        node = {"tag": tag, "id": attr.get("id") or "", "class": attr.get("class") or ""}
+        if node["id"]:
+            self.nodes[node["id"]] = {
+                "tag": tag,
+                "id": node["id"],
+                "class": node["class"],
+                "parent": self.stack[-1] if self.stack else None,
+                "ancestors": list(self.stack),
+            }
+            self.order.append(node["id"])
+            self.texts.setdefault(node["id"], [])
+            self._capture = node["id"]
+        if tag not in self._VOID:
+            self.stack.append(node)
+
+    def handle_endtag(self, tag):
+        if self._capture and self.stack and self.stack[-1].get("id") == self._capture:
+            self._capture = None
+        if self.stack and self.stack[-1]["tag"] == tag:
+            self.stack.pop()
+
+    def handle_data(self, data):
+        if self._capture:
+            self.texts[self._capture].append(data)
+
+
+def _css_rule(css: str, selector: str) -> str:
+    match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    if not match:
+        raise AssertionError(selector)
+    return match.group(1)
 
 
 def _function_body(script: str, name: str) -> str:

@@ -30,6 +30,54 @@ class PagesBrowserTest(unittest.TestCase):
         cls.shots = Path(os.environ.get("PAGES_SCREENSHOT_DIR") or "/tmp/pages-shots")
         cls.shots.mkdir(parents=True, exist_ok=True)
 
+    def _mid(self, box):
+        self.assertIsNotNone(box)
+        return box["y"] + box["height"] / 2
+
+    def _assert_same_row(self, left, right, tolerance=14):
+        self.assertLess(abs(self._mid(left) - self._mid(right)), tolerance)
+
+    def _assert_header_one_row(self, page):
+        title = page.locator("#product-title").bounding_box()
+        nav = page.locator("#section-nav").bounding_box()
+        langs = page.locator("#langs").bounding_box()
+        self._assert_same_row(title, nav)
+        self._assert_same_row(nav, langs)
+        self.assertLess(title["x"] + title["width"], nav["x"] + 2)
+        self.assertLess(nav["x"] + nav["width"], langs["x"] + 2)
+        self.assertEqual(page.locator("#product-title").inner_text().strip(), "Shopping Assistant")
+        for button_id in ("nav-demo", "nav-architecture", "nav-evaluation"):
+            box = page.locator("#" + button_id).bounding_box()
+            self._assert_same_row(nav, box, 8)
+
+    def _assert_store_below_header(self, page):
+        nav = page.locator("#section-nav").bounding_box()
+        langs = page.locator("#langs").bounding_box()
+        for selector in ("#brand-name", "#guest", "#banner", "#open-scenarios", "#chips"):
+            box = page.locator(selector).bounding_box()
+            self.assertGreater(box["y"], nav["y"] + nav["height"] - 1, selector)
+            self.assertGreater(box["y"], langs["y"] + langs["height"] - 1, selector)
+
+    def _assert_narrow_header(self, page):
+        title = page.locator("#product-title").bounding_box()
+        nav = page.locator("#section-nav").bounding_box()
+        langs = page.locator("#langs").bounding_box()
+        brand = page.locator("#brand-name").bounding_box()
+        demo = page.locator("#nav-demo").bounding_box()
+        architecture = page.locator("#nav-architecture").bounding_box()
+        evaluation = page.locator("#nav-evaluation").bounding_box()
+        self._assert_same_row(title, langs, 12)
+        self.assertLess(title["x"], langs["x"])
+        self._assert_same_row(demo, architecture, 8)
+        self._assert_same_row(architecture, evaluation, 8)
+        self.assertLess(demo["x"] + demo["width"], architecture["x"] + 4)
+        self.assertLess(architecture["x"] + architecture["width"], evaluation["x"] + 4)
+        self.assertLess(nav["y"] + nav["height"], brand["y"] + 1)
+        self.assertLess(title["y"], brand["y"])
+        self.assertLess(langs["y"] + langs["height"], brand["y"] + 1)
+        self.assertGreater(page.locator("#banner").bounding_box()["y"], nav["y"] + nav["height"] - 1)
+        self.assertGreater(page.locator("#open-scenarios").bounding_box()["y"], nav["y"] + nav["height"] - 1)
+
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
@@ -45,6 +93,8 @@ class PagesBrowserTest(unittest.TestCase):
             page.goto(self.url)
             page.get_by_text("Hello. You opened the canvas court shoes from the product page.").wait_for(timeout=180000)
             page.locator("#brand-name", has_text="Demo Flagship Store").wait_for()
+            self._assert_header_one_row(page)
+            self._assert_store_below_header(page)
             page.locator(".product-card img[alt='Canvas court shoes']").wait_for()
             page.wait_for_function(
                 """() => {
@@ -131,6 +181,10 @@ class PagesBrowserTest(unittest.TestCase):
             page = browser.new_page(viewport={"width": 1280, "height": 800})
             page.goto(self.url + "?locale=zh")
             page.locator("#brand-name", has_text="演示旗舰店").wait_for(timeout=180000)
+            self._assert_header_one_row(page)
+            self._assert_store_below_header(page)
+            self.assertIn("演示", page.locator("#nav-demo").inner_text())
+            self.assertNotIn("Demo", page.locator("#nav-demo").inner_text())
             page.get_by_text("你好。你从商品页打开的是这双帆布鞋。").wait_for()
             page.wait_for_timeout(1500)
             self.assertEqual(page.locator(".bubble.user").count(), 0)
@@ -154,6 +208,7 @@ class PagesBrowserTest(unittest.TestCase):
             page = browser.new_page(viewport={"width": 390, "height": 844})
             page.goto(self.url)
             page.get_by_text("Hello. You opened the canvas court shoes from the product page.").wait_for(timeout=180000)
+            self._assert_narrow_header(page)
             page.locator(".product-card img[alt='Canvas court shoes']").wait_for()
             chat = page.locator(".chat").bounding_box()
             trace = page.locator("#trace-panel").bounding_box()
@@ -283,13 +338,23 @@ class PagesBrowserTest(unittest.TestCase):
             page.locator(".diagram .lang-en", has_text="Shopper turn").first.wait_for()
             self.assertEqual(page.locator("#transcript .bubble.user").count(), 1)
             self.assertTrue(page.locator("#panel-demo").is_hidden())
+            for selector in ("#brand-name", "#guest", "#banner", "#open-scenarios", "#chips", "#transcript"):
+                self.assertTrue(page.locator(selector).is_hidden(), selector)
+            self.assertFalse(page.locator("#scenarios").evaluate("node => node.open"))
+            self._assert_header_one_row(page)
             page.locator("#lang-zh").click()
+            self._assert_header_one_row(page)
+            self.assertIn("架构", page.locator("#nav-architecture").inner_text())
+            self.assertEqual(page.locator("#product-title").inner_text().strip(), "Shopping Assistant")
             page.locator("#panel-architecture .lang-zh", has_text="背景与设计原则").wait_for()
             page.locator(".diagram .lang-zh", has_text="顾客这一轮").first.wait_for()
             page.locator("#panel-architecture .lang-en", has_text="Background and design philosophy").wait_for(state="hidden")
             page.locator("#nav-evaluation").click()
             page.locator("#panel-evaluation .lang-zh", has_text="评测标准").wait_for()
             page.locator("[data-metric='mock-pass']").get_by_text("38 / 38").wait_for()
+            self.assertTrue(page.locator("#panel-demo").is_hidden())
+            self.assertTrue(page.locator("#open-scenarios").is_hidden())
+            self._assert_header_one_row(page)
             page.locator("#nav-demo").click()
             page.get_by_text("这件商品是 48 美元，库存 16。").wait_for()
             page.locator("#lang-en").click()
