@@ -128,6 +128,17 @@ class PagesProjectionTest(unittest.TestCase):
             self.assertEqual(demo["default_product_id"], "prod-shoes-court")
             self.assertNotIn("https://", html)
             self.assertNotIn("http://", html)
+            self.assertIn('id="panel-demo"', html)
+            self.assertIn('id="panel-architecture"', html)
+            self.assertIn('id="panel-evaluation"', html)
+            self.assertIn('id="nav-architecture"', html)
+            self.assertIn('id="nav-evaluation"', html)
+            sample = json.loads((output / "eval-sample.json").read_text(encoding="utf-8"))
+            self.assertEqual(sample["label"], "mock_synthetic_demo")
+            self.assertEqual(sample["counts"]["passed"], sample["counts"]["cases"])
+            self.assertIsNone(sample["judge"]["score"])
+            self.assertIsNone(sample["production_kpi"])
+            self.assertEqual(list(output.glob("*.html")), [output / "index.html"])
         finally:
             shutil.rmtree(output, ignore_errors=True)
 
@@ -260,6 +271,165 @@ class ProductEntryTest(unittest.TestCase):
             self.assertFalse(any(pa > 1 for _ca, pa in classes))
         finally:
             app.close()
+
+
+class ArchitectureEvaluationPageTest(unittest.TestCase):
+    def test_sections_are_one_page_and_bilingual(self):
+        html = (ROOT / "shopassist" / "pages" / "static" / "index.html").read_text(encoding="utf-8")
+        script = (ROOT / "shopassist" / "pages" / "static" / "app.js").read_text(encoding="utf-8")
+        css = (ROOT / "shopassist" / "pages" / "static" / "app.css").read_text(encoding="utf-8")
+        self.assertIn('id="panel-demo"', html)
+        self.assertIn('id="transcript"', html)
+        self.assertLess(html.index('id="transcript"'), html.index('id="panel-architecture"'))
+        self.assertRegex(html, r'id="panel-architecture"[^>]*\shidden')
+        self.assertRegex(html, r'id="panel-evaluation"[^>]*\shidden')
+        self.assertNotRegex(html, r'id="panel-demo"[^>]*\shidden')
+        self.assertNotIn("architecture.html", html)
+        self.assertNotIn("evaluation.html", html)
+        for english, chinese in (
+            ("Architecture", "架构"),
+            ("Evaluation", "评测"),
+            ("Background and design philosophy", "背景与设计原则"),
+            ("What material is this shoe?", "这双鞋是什么材质？"),
+            ("Is this shoe in stock?", "这双鞋有货吗？"),
+            ("under $30", "$30"),
+            ("under $40", "$40"),
+            ("$50", "$50"),
+            ("Layered retrieval", "分层检索"),
+            ("Layered memory", "分层记忆"),
+            ("one-shot", "一次性"),
+            ("A timeout is not a business answer", "超时不是业务答案"),
+            ("arrive tomorrow", "明天能不能到"),
+            ("Model routing", "模型路由"),
+            ("Fewer model calls", "减少大模型调用"),
+            ("Context optimization", "上下文优化"),
+            ("Tool-call optimization", "工具调用优化"),
+            ("Circuit breaking and fallback", "熔断和降级"),
+            ("LoRA", "LoRA"),
+            ("DPO", "DPO"),
+            ("Qwen", "Qwen"),
+            ("development", "development"),
+            ("regression", "regression"),
+            ("online_sample", "online_sample"),
+            ("judge_required", "judge_required"),
+            ("schema_pass", "schema_pass"),
+            ("production_kpi", "production_kpi"),
+            ("example_only", "example_only"),
+            ("mem-long-correction", "mem-long-correction"),
+            ("Deterministic demo", "确定性演示"),
+        ):
+            self.assertIn(english, html, english)
+            self.assertIn(chinese, html, chinese)
+        self.assertIn("hashchange", script)
+        self.assertIn("panel.hidden", script)
+        self.assertNotIn("sessionStorage", script)
+        self.assertNotIn("worker.terminate", script)
+        self.assertEqual(script.count("localStorage.setItem"), 1)
+        body = _function_body(script, "showSection")
+        self.assertIn("hidden", body)
+        self.assertNotIn("renderTranscript", body)
+        self.assertNotIn("worker", body)
+        self.assertNotIn("turns", body)
+        self.assertIn("html[lang=\"zh-CN\"] .lang-zh", css)
+        self.assertIn("[hidden] { display: none !important; }", css)
+        diagrams = json.loads((ROOT / "shopassist" / "pages" / "static" / "diagrams.json").read_text(encoding="utf-8"))
+        slots = set(re.findall(r'data-diagram="([^"]+)"', html))
+        ids = {diagram["id"] for diagram in diagrams["diagrams"]}
+        self.assertEqual(slots, ids)
+        self.assertGreaterEqual(len(ids), 8)
+        blob = json.dumps(diagrams, ensure_ascii=False)
+        for text in ("顾客这一轮", "Shopper turn", "$30", "$40", "$50", "LoRA SFT", "online_sample", "超时"):
+            self.assertIn(text, blob, text)
+        _assert_diagrams_fit(diagrams)
+
+    def test_mock_sample_does_not_invent_live_or_trained_scores(self):
+        from shopassist.pages.build import build_eval_sample
+
+        sample = build_eval_sample()
+        self.assertEqual(sample["label"], "mock_synthetic_demo")
+        self.assertEqual(sample["evaluation_kind"], "mock_demo")
+        self.assertEqual(sample["mode"], "mock")
+        self.assertEqual(sample["counts"], {"cases": 38, "passed": 38, "regression_cases": 14, "regression_passed": 14})
+        self.assertIsNone(sample["judge"]["score"])
+        self.assertFalse(sample["judge"]["available"])
+        self.assertIsNone(sample["production_kpi"])
+        self.assertIsNone(sample["online_metrics"])
+        self.assertFalse(sample["production_release"])
+        self.assertFalse(sample["gpu_training_verified"])
+        self.assertEqual(sample["online_sample_count"], 0)
+        self.assertEqual(sample["online_fixture_records"], 0)
+        self.assertEqual(sample["deidentified_fixture_records"], 0)
+        self.assertEqual(sample["promotion_example_decision"], "example_only")
+        self.assertIsNone(sample["release_gates"]["latency_budget_ms"])
+        self.assertIsNone(sample["release_gates"]["token_budget"])
+        self.assertIsNone(sample["release_gates"]["cost_budget"])
+        self.assertFalse(sample["demo_gates"][-1]["enabled"])
+        self.assertEqual(sample["demo_gates"][-1]["id"], "judge_required")
+        self.assertTrue(all(row["passed"] is True and row["token_usage"] is None for row in sample["rows"]))
+        self.assertEqual({row["token_usage_reason"] for row in sample["rows"]}, {"unavailable_for_mock"})
+        self.assertIn("simple_skill", sample["rows"][4]["expected_routes"])
+        catalog_ids = {row["case_id"] for row in sample["catalog_only"]}
+        self.assertIn("mem-long-correction", catalog_ids)
+        memory = next(row for row in sample["catalog_only"] if row["case_id"] == "mem-long-correction")
+        self.assertEqual(memory["score_status"], "not_in_mock_baseline")
+        self.assertIn("confirmed.budget == 13", memory["expected_predicates"])
+        self.assertNotIn("online_sample", sample["membership_counts"])
+        self.assertTrue(sample["counts_are_not_additive"])
+        self.assertGreater(sample["unique_case_count"], sample["counts"]["cases"])
+
+
+def _function_body(script: str, name: str) -> str:
+    marker = f"function {name}("
+    start = script.find(marker)
+    if start < 0:
+        raise AssertionError(name)
+    open_brace = script.find("{", start)
+    depth = 0
+    for index in range(open_brace, len(script)):
+        if script[index] == "{":
+            depth += 1
+        elif script[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return script[open_brace : index + 1]
+    raise AssertionError(name)
+
+
+def _assert_diagrams_fit(spec: dict) -> None:
+    import unicodedata
+
+    def width(text: str) -> float:
+        total = 0.0
+        for char in text:
+            total += 12.0 if unicodedata.east_asian_width(char) in {"W", "F"} else 6.4
+        return total
+
+    def separated(left: dict, right: dict) -> bool:
+        return (
+            left["x"] + left["w"] <= right["x"]
+            or right["x"] + right["w"] <= left["x"]
+            or left["y"] + left["h"] <= right["y"]
+            or right["y"] + right["h"] <= left["y"]
+        )
+
+    for diagram in spec["diagrams"]:
+        _, _, view_w, view_h = (float(part) for part in diagram["viewBox"].split())
+        nodes = diagram.get("nodes") or []
+        known = {node["id"] for node in nodes}
+        for kind in ("nodes", "frames"):
+            for node in diagram.get(kind) or []:
+                if node["x"] < 0 or node["y"] < 0 or node["x"] + node["w"] > view_w + 0.1 or node["y"] + node["h"] > view_h + 0.1:
+                    raise AssertionError(diagram["id"] + " outside")
+                for line in str(node.get("en") or "").split("\n") + str(node.get("zh") or "").split("\n"):
+                    if width(line) > node["w"] - 18:
+                        raise AssertionError(diagram["id"] + " " + line)
+        for index, left in enumerate(nodes):
+            for right in nodes[index + 1 :]:
+                if not separated(left, right):
+                    raise AssertionError(diagram["id"] + " " + left["id"] + " " + right["id"])
+        for edge in diagram.get("edges") or []:
+            if edge["from"] not in known or edge["to"] not in known:
+                raise AssertionError(diagram["id"])
 
 
 if __name__ == "__main__":

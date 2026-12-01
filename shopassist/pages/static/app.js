@@ -1,3 +1,5 @@
+import { renderDiagrams } from "./diagrams.js";
+
 const base = new URL("./", document.baseURI);
 const params = new URLSearchParams(location.search);
 const transcript = document.querySelector("#transcript");
@@ -24,6 +26,8 @@ let activeScenario = null;
 let presentTimer = 0;
 let presentGen = 0;
 const inflight = new Map();
+const SECTIONS = ["demo", "architecture", "evaluation"];
+let evalSample = null;
 
 const t = () => config.ui[locale];
 
@@ -38,6 +42,13 @@ async function init() {
   document.querySelector("#lang-zh").addEventListener("click", () => setLocale("zh"));
   document.querySelector("#open-scenarios").addEventListener("click", () => scenarios.showModal());
   document.querySelector("#close-scenarios").addEventListener("click", () => scenarios.close());
+  document.querySelector("#nav-demo").addEventListener("click", () => setSection("demo"));
+  document.querySelector("#nav-architecture").addEventListener("click", () => setSection("architecture"));
+  document.querySelector("#nav-evaluation").addEventListener("click", () => setSection("evaluation"));
+  window.addEventListener("hashchange", () => showSection(sectionFromHash()));
+  showSection(sectionFromHash());
+  loadDiagrams();
+  loadEvalSample();
   document.querySelector("#composer").addEventListener("submit", (event) => {
     event.preventDefault();
     submitUser();
@@ -111,6 +122,8 @@ function applyChrome() {
   document.querySelector("#message-label").textContent = text.message_label;
   message.placeholder = text.placeholder;
   message.maxLength = config.max_message_chars;
+  const sectionNav = document.querySelector("#section-nav");
+  sectionNav.setAttribute("aria-label", sectionNav.getAttribute(locale === "zh" ? "data-label-zh" : "data-label-en"));
   document.querySelector("#send").textContent = text.send;
   document.querySelector("#cancel").textContent = text.cancel;
   chips.setAttribute("aria-label", text.shortcuts);
@@ -173,6 +186,7 @@ function renderScenarios() {
 }
 
 function enterScenario(scenario) {
+  if (location.hash === "#architecture" || location.hash === "#evaluation") setSection("demo");
   const productId = scenario.product_ids[0];
   stopPresentation();
   sessionGen += 1;
@@ -617,4 +631,267 @@ function fill(template, values) {
 function money(currency) {
   if (locale === "zh" && currency === "USD") return "美元";
   return currency || "";
+}
+
+function knownSection(name) {
+  return SECTIONS.includes(name) ? name : "demo";
+}
+
+function sectionFromHash() {
+  return knownSection(String(location.hash || "").replace(/^#/, ""));
+}
+
+function showSection(name) {
+  const next = knownSection(name);
+  for (const id of SECTIONS) {
+    const panel = document.querySelector("#panel-" + id);
+    const tab = document.querySelector("#nav-" + id);
+    const on = id === next;
+    if (panel) panel.hidden = !on;
+    if (tab) tab.setAttribute("aria-selected", on ? "true" : "false");
+    if (tab) tab.tabIndex = on ? 0 : -1;
+  }
+}
+
+function setSection(name) {
+  const next = knownSection(name);
+  showSection(next);
+  if (location.hash !== "#" + next) location.hash = next;
+}
+
+function bilingual(en, zh) {
+  const fragment = document.createDocumentFragment();
+  const english = document.createElement("span");
+  english.className = "lang-en";
+  english.textContent = en;
+  const chinese = document.createElement("span");
+  chinese.className = "lang-zh";
+  chinese.textContent = zh;
+  fragment.append(english, chinese);
+  return fragment;
+}
+
+async function loadDiagrams() {
+  try {
+    const response = await fetch(new URL("diagrams.json", base));
+    if (!response.ok) throw new Error("missing");
+    renderDiagrams(await response.json());
+  } catch (error) {
+    for (const slot of document.querySelectorAll("[data-diagram]")) {
+      const note = document.createElement("p");
+      note.className = "note";
+      note.appendChild(bilingual("Diagram did not load.", "图没有载入。"));
+      slot.replaceChildren(note);
+    }
+  }
+}
+
+async function loadEvalSample() {
+  try {
+    const response = await fetch(new URL("eval-sample.json", base));
+    if (!response.ok) throw new Error("missing");
+    evalSample = await response.json();
+  } catch (error) {
+    evalSample = null;
+  }
+  renderEvalSample();
+}
+
+function renderEvalSample() {
+  const root = document.querySelector("#eval-dynamic");
+  if (!root) return;
+  root.replaceChildren();
+  if (!evalSample) {
+    const note = document.createElement("p");
+    note.className = "note";
+    note.appendChild(bilingual(
+      "The checked-in mock sample did not load. The standards above still stand. No live score is implied.",
+      "已入库的模拟样本没有载入。上面的标准仍然有效。这不表示有线上分数。"
+    ));
+    root.appendChild(note);
+    return;
+  }
+  const sample = evalSample;
+  const grid = document.createElement("div");
+  grid.className = "metric-grid";
+  grid.append(
+    metric("mock-pass", `${sample.counts.passed} / ${sample.counts.cases}`, "Mock baseline pass", "模拟基线通过"),
+    metric("regression-pass", `${sample.counts.regression_passed} / ${sample.counts.regression_cases}`, "Regression rows in that baseline", "其中回归流程划分"),
+    metric("judge-score", String(sample.judge.score), "judge.score", "judge.score"),
+    metric("tokens", String(sample.rows[0] ? sample.rows[0].token_usage : null), "token_usage", "token_usage"),
+    metric("online-sample", String(sample.online_sample_count), "online_sample cases", "online_sample 用例"),
+    metric("production-kpi", String(sample.production_kpi), "production_kpi", "production_kpi"),
+    metric("gpu", String(sample.gpu_training_verified), "gpu_training_verified", "gpu_training_verified"),
+    metric("release", String(sample.production_release), "production_release", "production_release")
+  );
+  root.appendChild(grid);
+  const source = document.createElement("p");
+  source.appendChild(bilingual(
+    `Source ${sample.source}. evaluation_kind ${sample.evaluation_kind}. mode ${sample.mode}. profile ${sample.threshold_profile}. Judge reason ${sample.judge.reason}. Rubric ids ${sample.judge.rubric_ids.join(", ")}. Token reason ${sample.rows[0].token_usage_reason}. Online fixture records ${sample.online_fixture_records}. Deidentified fixture records ${sample.deidentified_fixture_records}. Promotion decision ${sample.promotion_example_decision}.`,
+    `来源 ${sample.source}。evaluation_kind ${sample.evaluation_kind}。模式 ${sample.mode}。档位 ${sample.threshold_profile}。评判原因 ${sample.judge.reason}。清单编号 ${sample.judge.rubric_ids.join(", ")}。Token 原因 ${sample.rows[0].token_usage_reason}。线上示例记录 ${sample.online_fixture_records}。脱敏示例记录 ${sample.deidentified_fixture_records}。晋升决策 ${sample.promotion_example_decision}。`
+  ));
+  root.appendChild(source);
+  root.appendChild(heading("Demo gates from the checked-in file", "已入库文件里的演示门禁"));
+  root.appendChild(makeTable(
+    [["id", "id"], ["metric", "metric"], ["enabled", "enabled"], ["critical", "critical"]],
+    sample.demo_gates,
+    (gate) => rowOf([gate.id, gate.metric, gate.enabled, gate.critical])
+  ));
+  root.appendChild(heading("Release-gate budgets", "发布门禁预算"));
+  const release = sample.release_gates;
+  root.appendChild(makeTable(
+    [["field", "字段"], ["value", "值"]],
+    ["allowed_pass_rate_drop", "core_regression_min_pass_rate", "latency_budget_ms", "token_budget", "cost_budget"].map((key) => ({ field: key, value: release[key] })),
+    (item) => rowOf([item.field, item.value])
+  ));
+  const releaseNote = document.createElement("p");
+  releaseNote.className = "note";
+  releaseNote.appendChild(bilingual("Source note from configs/release_gates.json: ", "configs/release_gates.json 的原文： "));
+  const quoted = document.createElement("span");
+  quoted.textContent = release.note;
+  releaseNote.appendChild(quoted);
+  root.appendChild(releaseNote);
+  root.appendChild(heading("Pipeline split inside the mock baseline", "模拟基线里的流程划分"));
+  const splits = Object.keys(sample.by_split).sort();
+  root.appendChild(makeTable(
+    [["split", "split"], ["cases", "用例"], ["passed", "通过"]],
+    splits.map((name) => ({ split: name, ...sample.by_split[name] })),
+    (item) => rowOf([item.split, item.cases, item.passed])
+  ));
+  root.appendChild(heading("Suite membership is not additive", "套件成员数不能相加"));
+  const membership = sample.membership_counts || {};
+  root.appendChild(makeTable(
+    [["suite", "套件"], ["memberships", "成员数"]],
+    ["development", "regression", "online_sample"].map((name) => ({ suite: name, memberships: membership[name] == null ? 0 : membership[name] })),
+    (item) => rowOf([item.suite, item.memberships])
+  ));
+  const overlap = document.createElement("p");
+  overlap.className = "note";
+  overlap.appendChild(bilingual(
+    `Unique catalog cases ${sample.unique_case_count}. Synthetic demos ${sample.synthetic_demo_count}. online_sample_count ${sample.online_sample_count}. production_sample_count ${sample.production_sample_count}. Catalog ${sample.catalog_version}.`,
+    `目录中的独立用例 ${sample.unique_case_count}。合成演示 ${sample.synthetic_demo_count}。online_sample_count ${sample.online_sample_count}。production_sample_count ${sample.production_sample_count}。目录 ${sample.catalog_version}。`
+  ));
+  root.appendChild(overlap);
+  root.appendChild(heading("Scenario rollup in the mock baseline", "模拟基线中的场景汇总"));
+  const scenarioNames = Object.keys(sample.scenarios).sort();
+  root.appendChild(makeTable(
+    [["scenario_id", "scenario_id"], ["cases", "用例"], ["passed", "通过"], ["unsupported_claim_count", "unsupported_claim_count"]],
+    scenarioNames.map((name) => ({ scenario_id: name, ...sample.scenarios[name] })),
+    (item) => rowOf([item.scenario_id, item.cases, item.passed, item.unsupported_claim_count])
+  ));
+  root.appendChild(heading("Mock baseline rows", "模拟基线明细"));
+  root.appendChild(makeTable(
+    [
+      ["case_id", "case_id"],
+      ["split", "split"],
+      ["suites", "suites"],
+      ["scenario_id", "scenario_id"],
+      ["expected route", "期望路由"],
+      ["synthetic_demo", "synthetic_demo"],
+      ["mock pass", "模拟通过"],
+      ["tool calls", "工具调用"],
+      ["unnecessary_planner", "unnecessary_planner"],
+      ["unsupported claims", "无证据表述"],
+      ["hard violations", "硬约束违规"],
+      ["tokens", "token"],
+    ],
+    sample.rows,
+    (item) => {
+      const tr = document.createElement("tr");
+      tr.append(
+        textCell(item.case_id),
+        textCell(item.split),
+        textCell((item.suites || []).join(", ")),
+        textCell(item.scenario_id),
+        textCell((item.expected_routes || []).join(" → ")),
+        textCell(item.synthetic_demo),
+        passCell(item.passed),
+        textCell(item.tool_call_count),
+        textCell(item.unnecessary_planner),
+        textCell(item.unsupported_claim_count),
+        textCell(item.hard_constraint_violations),
+        textCell(item.token_usage)
+      );
+      return tr;
+    }
+  ));
+  root.appendChild(heading("Catalog cases with no mock-baseline score", "目录中没有模拟基线分数的用例"));
+  root.appendChild(makeTable(
+    [
+      ["case_id", "case_id"],
+      ["split", "split"],
+      ["suites", "suites"],
+      ["critical", "critical"],
+      ["expected predicates", "期望谓词"],
+      ["score", "分数"],
+    ],
+    sample.catalog_only,
+    (item) => rowOf([
+      item.case_id,
+      item.split,
+      (item.suites || []).join(", "),
+      item.critical,
+      (item.expected_predicates || []).join("; "),
+      item.score_status,
+    ])
+  ));
+}
+
+function metric(key, value, en, zh) {
+  const node = document.createElement("div");
+  node.className = "metric";
+  node.dataset.metric = key;
+  const strong = document.createElement("b");
+  strong.textContent = value;
+  const label = document.createElement("div");
+  label.appendChild(bilingual(en, zh));
+  node.append(strong, label);
+  return node;
+}
+
+function heading(en, zh) {
+  const node = document.createElement("h4");
+  node.appendChild(bilingual(en, zh));
+  return node;
+}
+
+function makeTable(headers, records, fillRow) {
+  const wrap = document.createElement("div");
+  wrap.className = "table-scroll";
+  const table = document.createElement("table");
+  table.className = "sample";
+  const head = document.createElement("thead");
+  const hr = document.createElement("tr");
+  for (const [en, zh] of headers) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.appendChild(bilingual(en, zh));
+    hr.appendChild(th);
+  }
+  head.appendChild(hr);
+  const body = document.createElement("tbody");
+  for (const record of records) body.appendChild(fillRow(record));
+  table.append(head, body);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function rowOf(values) {
+  const tr = document.createElement("tr");
+  for (const value of values) tr.appendChild(textCell(value));
+  return tr;
+}
+
+function textCell(value) {
+  const td = document.createElement("td");
+  td.textContent = value == null ? "null" : String(value);
+  return td;
+}
+
+function passCell(value) {
+  const td = document.createElement("td");
+  if (value === true) td.appendChild(bilingual("pass", "通过"));
+  else if (value === false) td.appendChild(bilingual("fail", "未通过"));
+  else td.appendChild(bilingual("no score", "无分数"));
+  return td;
 }
