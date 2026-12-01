@@ -31,7 +31,18 @@
         <button type="button" class="ghost" id="open-scenarios">Supported scenarios</button>
       </div>
     </header>
-    <div class="columns">
+    <nav class="section-nav" id="section-nav" role="tablist" data-label-en="Demo sections" data-label-zh="演示分区">
+      <button type="button" id="nav-demo" role="tab" aria-selected="true" aria-controls="panel-demo">
+        <span class="lang-en">Demo</span><span class="lang-zh">演示</span>
+      </button>
+      <button type="button" id="nav-architecture" role="tab" aria-selected="false" aria-controls="panel-architecture" tabindex="-1">
+        <span class="lang-en">Architecture</span><span class="lang-zh">架构</span>
+      </button>
+      <button type="button" id="nav-evaluation" role="tab" aria-selected="false" aria-controls="panel-evaluation" tabindex="-1">
+        <span class="lang-en">Evaluation</span><span class="lang-zh">评测</span>
+      </button>
+    </nav>
+    <div id="panel-demo" class="columns section-panel" role="tabpanel" aria-labelledby="nav-demo">
       <section class="chat">
         <div id="transcript" aria-live="polite"></div>
         <div id="chips" class="chips" aria-label="Shortcuts"></div>
@@ -50,6 +61,341 @@
         <div id="trace-body"></div>
       </aside>
     </div>
+    <section id="panel-architecture" class="section-panel doc" role="tabpanel" aria-labelledby="nav-architecture" hidden>
+      <div class="doc-wrap">
+        <p class="kicker"><span class="lang-en">Architecture</span><span class="lang-zh">架构</span></p>
+        <h2><span class="lang-en">Conversation here, planning beside it</span><span class="lang-zh">对话归对话，规划归规划</span></h2>
+        <p class="callout">
+          <span class="lang-en">Deterministic demo. Synthetic catalog. No checkout, no model API, and no training. Leaving Demo hides the chat and keeps this conversation until you reload the page. The diagrams describe the design. This page does not run that design as a live backend.</span>
+          <span class="lang-zh">确定性演示。合成目录。不能下单，不调用模型接口，也不训练。离开演示只是把对话藏起来，这次会话会留到你刷新页面。这些图说明的是设计。此页面不会把这套设计当成在线后端来跑。</span>
+        </p>
+        <p>
+          <span class="lang-en">A shopper turn is handled by the first layer that fits. Rules or FAQs take common questions that already have a clear answer. The communication agent (CA) takes ordinary questions and simple tool calls. The planner agent (PA) takes tasks that need several steps.</span>
+          <span class="lang-zh">顾客的一轮话，由第一个合适的层来处理。规则或常见问题负责答案已经明确的常见问题。沟通代理（CA）负责普通问题和简单工具调用。规划代理（PA）负责需要多个步骤的任务。</span>
+        </p>
+
+        <h3><span class="lang-en">Background and design philosophy</span><span class="lang-zh">背景与设计原则</span></h3>
+        <p>
+          <span class="lang-en">The previous system used one model for intent, FAQ answers, simple tool calls, multi-step planning, result checks, and the final reply. Those jobs pull in different directions. The same model had to talk naturally and also emit precise tool arguments. The behavior was hard to control, and a bad answer was hard to trace, because conversation and precise planning were mixed.</span>
+          <span class="lang-zh">旧系统用一个模型同时做意图、常见问题、简单工具、多步规划、结果检查和最终回复。这些任务的目标并不相同。同一个模型既要自然对话，又要给出精确的工具参数。行为难控，答错了也难查，因为对话和精确规划混在一起。</span>
+        </p>
+        <p>
+          <span class="lang-en">The current design decouples the shopper’s conversation from complex planning. There are three layers, and only two agents. The CA owns the conversation. The PA owns the plan and the tool orchestration. Another agent would add model calls, context handoffs, and more to operate. We would split again only if the benefit were clear.</span>
+          <span class="lang-zh">现行设计把顾客对话和复杂规划拆开。一共三层，但只有两个代理。沟通代理负责对话。规划代理负责计划和工具编排。再增加代理就会多一次模型调用、一次上下文交接，也更难运维。只有收益明确时，才继续拆。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="philosophy"></div>
+          <figcaption>
+            <span class="lang-en">One model used to do every job. The current design stops at two agents because their responsibilities are different.</span>
+            <span class="lang-zh">以前一个模型包办全部工作。现行设计停在两个代理，是因为它们的职责已经不同。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Overall architecture</span><span class="lang-zh">总体架构</span></h3>
+        <p>
+          <span class="lang-en">The request path is the center. A turn starts at FAQ or rules, then the CA. The CA may answer, ask a clarifying question, escalate to a person, run one simple skill, or hand the turn to the PA. The PA emits one structured plan, a tool DAG. The execution layer validates tools and arguments, runs dependent steps in sequence and independent steps in parallel, and reads the catalog, the knowledge base, or a service. The reply is grounded in that evidence.</span>
+          <span class="lang-zh">请求路径在中间。一轮话先经过规则或常见问题，再到沟通代理。沟通代理可以直接回答、追问、转人工、跑一个简单技能，或把这一轮交给规划代理。规划代理给出一份结构化计划，也就是工具依赖图。执行层校验工具和参数，有依赖的步骤串行，无依赖的步骤并行，再读取目录、知识库或服务。回复必须有这些证据。</span>
+        </p>
+        <p>
+          <span class="lang-en">Session memory and the evaluation loop sit beside that path. Memory is structured state, recent messages, and a rolling summary. The loop is train, development test, fixed acceptance, and online sample. Both are part of the design. Neither is a live service on this page.</span>
+          <span class="lang-zh">会话记忆和评测闭环放在这条路径旁边。记忆包括结构化状态、近期消息和滚动摘要。闭环是训练、开发测试、固定验收和线上抽样。两者都是设计的一部分。此页面都不会把它们当成在线服务来跑。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="overview"></div>
+          <figcaption>
+            <span class="lang-en">Direct answers and a simple skill end in a reply without the planner. A multi-step handoff continues through the plan, validation, execution, and the catalog, knowledge, or services.</span>
+            <span class="lang-zh">直接回答和简单技能不必经过规划代理。多步任务才会继续走计划、校验、执行，以及目录、知识或服务。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Request routing</span><span class="lang-zh">请求路由</span></h3>
+        <p>
+          <span class="lang-en">The path follows the task, not a fixed tour through every agent. A return-policy question is answered from the FAQ or the platform policy. “What material is this shoe?” is a CA answer from product information already in the conversation. “Is this shoe in stock?” is a simple tool call the CA can make. “Find a few summer shoes under $30 and compare them” needs the PA to search, filter, and compare.</span>
+          <span class="lang-zh">路径按任务来走，而不是每个代理都过一遍。退货政策从常见问题或平台政策回答。“这双鞋是什么材质？”由沟通代理根据对话里已有的商品信息直接回答。“这双鞋有货吗？”是沟通代理可以完成的一次简单工具调用。“找几双 $30 以下的夏鞋并比较”需要规划代理去搜索、筛选和比较。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="routing"></div>
+          <figcaption>
+            <span class="lang-en">FAQ, CA, and PA, with the return policy, the material and stock questions, and the $30 comparison.</span>
+            <span class="lang-zh">规则或常见问题、沟通代理和规划代理，对应退货政策、材质和库存问题，以及 $30 的比较。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Layered retrieval</span><span class="lang-zh">分层检索</span></h3>
+        <p>
+          <span class="lang-en">Retrieval starts from three questions: what information is needed, which product it applies to, and whether the result is reliable enough to answer. Product knowledge and platform policy are stored apart. Materials and specifications are tied to a product id or SKU. Returns, delivery rules, and other policies carry a market and an effective period.</span>
+          <span class="lang-zh">检索先回答三个问题：需要什么信息，它属于哪件商品，以及结果是否可靠到可以回答。商品知识和平台政策分开存放。材质和规格挂在商品编号或 SKU 上。退货、配送规则等政策带有市场和生效期。</span>
+        </p>
+        <p>
+          <span class="lang-en">The query is resolved before retrieval. “This product” becomes an id from the session state. If the product cannot be identified confidently, the agent asks. It does not retrieve against a guess. Filter first, then retrieve: a product question filters by product id or SKU, and a policy question filters by policy type and market. A question that needs both retrieves the two sources separately and then combines them. Candidates are ranked and deduplicated, and only the evidence the answer needs is kept. How many hits to keep, and the relevance cutoff, are tuned by evaluation.</span>
+          <span class="lang-zh">检索前先补全问题。“这件商品”要用会话状态换成编号。如果不能有把握地确定商品，就追问，而不是按猜测去检索。先过滤，再检索：商品问题按商品编号或 SKU 过滤，政策问题按政策类型和市场过滤。两边都需要时，分别检索再合并。候选要排序、去重，只留下回答所需的证据。召回条数和相关度阈值通过评测来调。</span>
+        </p>
+        <p>
+          <span class="lang-en">Updates follow the kind of knowledge. A product change updates that product’s records. A policy change is its own version, with an effective date. Stock and delivery status come from the service. They are not static retrieval.</span>
+          <span class="lang-zh">更新方式取决于知识类型。商品变更更新对应的商品记录。政策变更是单独的版本，并带有生效日期。库存和配送状态来自服务，不靠静态检索。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="rag"></div>
+          <figcaption>
+            <span class="lang-en">Split, resolve, filter, rank, then respect freshness. Live stock and delivery stay on the service path.</span>
+            <span class="lang-zh">先分开、补全、过滤、排序，再按新鲜度处理。实时库存和配送仍走服务。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Layered memory</span><span class="lang-zh">分层记忆</span></h3>
+        <p>
+          <span class="lang-en">Session context has three parts. Structured state holds the current goal and confirmed details, such as product type, SKU, budget, and size, and can record where each value came from and when it changed. Recent messages stay as raw text so references and last-minute changes stay exact. The rolling summary carries the earlier goal and the open questions.</span>
+          <span class="lang-zh">会话上下文分三部分。结构化状态保存当前目标和已确认的细节，例如商品类型、SKU、预算和尺码，也可以记下每个值从哪来、何时改过。近期消息保留原文，指代和刚刚的改口才不会丢。滚动摘要承接较早的目标和未决问题。</span>
+        </p>
+        <p>
+          <span class="lang-en">When the shopper changes one requirement, that field is updated. The rest of the state stays. The latest explicit instruction wins, and inferred information stays separate from confirmed information. If the shopper first asks for summer shoes under $40 and then raises the budget to $50, the budget field changes. Product type and season stay. The old budget is not left as the current constraint.</span>
+          <span class="lang-zh">顾客改一个条件时，只更新对应字段，其余状态保留。最新的明确指令优先，推断出来的信息和已确认的信息分开存放。如果顾客先要 $40 以下的夏鞋，随后把预算提高到 $50，就更新预算字段。商品类型和季节保留。旧预算不再当作当前约束。</span>
+        </p>
+        <p>
+          <span class="lang-en">The summary updates after enough new messages have accumulated. The update uses the previous summary, the messages since that summary, and the current structured state. It runs asynchronously and records which messages it covers. If a new message arrives before the summary is ready, the agent still uses the previous summary together with the uncovered messages and the current state.</span>
+          <span class="lang-zh">新消息积累够了再更新摘要。更新使用上一份摘要、自那以后的新消息，以及当前结构化状态。更新是异步的，并记录它覆盖了哪些消息。如果新消息在摘要写完之前到来，仍然使用上一份摘要，加上尚未覆盖的消息和当前状态。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="memory"></div>
+          <figcaption>
+            <span class="lang-en">Confirmed state, raw recent messages, and an async rolling summary. The $40 to $50 change updates only the budget.</span>
+            <span class="lang-zh">已确认的状态、近期原文，以及异步滚动摘要。从 $40 改到 $50 时只更新预算。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Constrained one-shot planning and the tool DAG</span><span class="lang-zh">约束式一次性规划与工具依赖图</span></h3>
+        <p>
+          <span class="lang-en">For a complex request, the PA writes one structured plan. Each step has a tool, its arguments, its dependencies, and what to do on success or failure. The execution layer validates the plan before any tool runs. The tool must be allowed, and the required arguments must have valid types and values.</span>
+          <span class="lang-zh">复杂请求由规划代理写出一份结构化计划。每一步包含工具、参数、依赖，以及成功或失败时怎么处理。执行层在调用任何工具之前校验计划。工具必须在允许列表里，必填参数的类型和取值必须有效。</span>
+        </p>
+        <p>
+          <span class="lang-en">The executor then follows the dependencies. Dependent steps run in sequence. Independent steps run in parallel. Search runs first, then the budget filter. Once the candidates are known, price, material, and stock can be read together. Planning stays one-shot and bounded, so the model is not asked to replan after every step. A recoverable error may be retried a limited number of times, and one controlled plan correction is allowed. Past the limit, the system stops. It returns verified partial results, asks a clarifying question, or transfers the request to a person.</span>
+          <span class="lang-zh">执行器再按依赖运行。有依赖的步骤串行，无依赖的步骤并行。先搜索，再按预算筛选。候选确定之后，可以同时读取价格、材质和库存。规划保持一次性并且有上限，避免每一步都让模型重新规划。可恢复的错误只重试有限次，并且只允许一次受控的计划修正。达到上限就停止，并返回已核实的部分结果、提出一个澄清问题，或转人工。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="planning"></div>
+          <figcaption>
+            <span class="lang-en">Validate first, then serial or parallel execution, with a bounded correction and an explicit stop.</span>
+            <span class="lang-zh">先校验，再串行或并行执行，修正有上限，停止时有明确出口。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Hallucination and reliability</span><span class="lang-zh">幻觉与可靠性</span></h3>
+        <p>
+          <span class="lang-en">Reliability does not rest on a prompt that says “do not invent.” Key answers need a source, and the path between the model and the tools has checks and failure handling. Dynamic facts such as price, stock, and delivery status come from the service. Product details and platform policies come from product data or retrieval.</span>
+          <span class="lang-zh">可靠性不靠提示词里写一句“不要编造”。关键回答要有来源，模型和工具之间要有校验和失败处理。价格、库存、配送状态这类动态事实来自服务。商品细节和平台政策来自商品数据或检索。</span>
+        </p>
+        <p>
+          <span class="lang-en">The tool name and the required parameters are checked before the call. After the call, success, an incomplete result, no data, a timeout, and a service error stay distinct. A timeout is not a business answer. The reply may state only what the evidence supports. If the evidence is missing, the agent asks, says the answer cannot be confirmed, returns the verified part, or transfers the case to a person.</span>
+          <span class="lang-zh">调用前检查工具名和必填参数。调用后把成功、结果不完整、无数据、超时和服务错误分开。超时不是业务答案。回复只能陈述证据支持的内容。如果缺少证据，就追问、说明无法确认、返回已核实的部分，或转人工。</span>
+        </p>
+        <p>
+          <span class="lang-en">Failures are traced by stage: routing, retrieval, tool arguments, the tool service, or the final wording. A representative case, such as a missing delivery date or a tool timeout, is added to the regression set. If a shopper asks whether a shoe can arrive tomorrow, the agent checks the product and the delivery area, then calls the delivery service. If that service does not return a date, the agent does not promise one. It says the date cannot be confirmed yet.</span>
+          <span class="lang-zh">失败按阶段追查：路由、检索、工具参数、工具服务，或最终措辞。有代表性的情况，例如缺少送达日期或工具超时，会补进回归集。如果顾客问鞋子明天能不能到，代理先核对商品和配送地区，再调用配送服务。如果服务没有给出日期，就不要承诺，并说明日期暂时无法确认。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="reliability"></div>
+          <figcaption>
+            <span class="lang-en">Right source, validated results, no invented delivery date, then a regression case for the failure.</span>
+            <span class="lang-zh">来源要对，结果要校验，不编造送达日期，失败再补进回归用例。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Performance and cost</span><span class="lang-zh">性能与成本</span></h3>
+        <p>
+          <span class="lang-en">Five controls cover a request: model routing, fewer model calls, context, tool calls, and circuit breaking. They look at model calls, context, tool execution, and end-to-end latency together.</span>
+          <span class="lang-zh">五个控制覆盖一次请求：模型路由、减少大模型调用、上下文优化、工具调用优化，以及熔断和降级。模型调用、上下文、工具执行和端到端延迟放在一起看。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="performance"></div>
+          <figcaption>
+            <span class="lang-en">The five controls, in the order they apply to a request.</span>
+            <span class="lang-zh">这五项控制按一次请求的处理顺序排列。</span>
+          </figcaption>
+        </figure>
+        <div class="theme-grid">
+          <article class="theme">
+            <h4><span class="lang-en">1. Model routing</span><span class="lang-zh">1. 模型路由</span></h4>
+            <p>
+              <span class="lang-en">Choose the path from the complexity of the task. Rules or FAQs handle a clear common question. The CA handles an ordinary question or a simple tool call. The PA handles a multi-step task. The return policy, the shoe material, and the $30 comparison are the three cases above.</span>
+              <span class="lang-zh">按任务复杂度选择路径。规则或常见问题处理答案明确的常见问题。沟通代理处理普通问题或简单工具调用。规划代理处理多步任务。退货政策、鞋的材质，以及 $30 的比较，就是上面的三个例子。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">2. Fewer model calls</span><span class="lang-zh">2. 减少大模型调用</span></h4>
+            <p>
+              <span class="lang-en">Pass what is already known before the model is called: the current product, SKU, confirmed specifications, order status, structured session state, and the relevant retrieval. The model can often answer in one call. From an order page, pass the order and its latest delivery status, so the CA does not have to decide a lookup, call a tool, and be called again to write the answer. For a complex task, the PA writes a constrained one-shot plan instead of replanning after every step.</span>
+              <span class="lang-zh">调用模型之前，先把已经知道的信息放进去：当前商品、SKU、已确认的规格、订单状态、结构化会话状态，以及相关检索结果。模型常常一次就能回答。从订单页进来时，把订单和最新配送状态一并传给沟通代理，就不必先让模型决定查什么，再调工具，然后再调一次模型来写答案。复杂任务由规划代理写出有约束的一次性计划，而不是每一步都重新规划。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">3. Context optimization</span><span class="lang-zh">3. 上下文优化</span></h4>
+            <p>
+              <span class="lang-en">Include only the context this task needs. Use the current product and the session state to clarify the query, filter retrieval by product id, and drop redundant hits. Long conversations use the asynchronous rolling summary. System prompts and tool descriptions stay short. When someone asks “How long will it take?”, the confirmed SKU clarifies the query before the delivery fact is retrieved.</span>
+              <span class="lang-zh">只放入当前任务需要的上下文。用当前商品和会话状态澄清问题，按商品编号过滤检索，并去掉语义重复的结果。长对话使用异步滚动摘要。系统提示和工具说明保持简短。当有人问“要多久？”，先用会话里已确认的 SKU 澄清问题，再检索对应的配送信息。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">4. Tool-call optimization</span><span class="lang-zh">4. 工具调用优化</span></h4>
+            <p>
+              <span class="lang-en">Tools use clear parameter schemas and validation. Dependent steps run in sequence, and independent queries run in parallel. A recent result for the same person and the same product can be reused, but only briefly. Search, then filter. After that, price and material for several products can be read together. A repeated order-status question can reuse the recent result. Order status changes, so the cache has to be short-lived.</span>
+              <span class="lang-zh">工具使用明确的参数模式和校验规则。有依赖的步骤串行，彼此独立的查询并行。同一位顾客、同一件商品的最近结果可以复用，但只能用很短的时间。先搜索，再筛选。然后可以同时读取几件商品的价格和材质。如果很快又问同一订单的状态，可以复用最近的结果。订单状态会变，所以缓存必须是短时的。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">5. Circuit breaking and fallback</span><span class="lang-zh">5. 熔断和降级</span></h4>
+            <p>
+              <span class="lang-en">Each task has limits on planning attempts, tool calls, retries, tokens, and total time. The PA writes the initial plan. A failed tool may be retried a limited number of times. The system then returns verified partial results, asks for clarification, or transfers the request to a person.</span>
+              <span class="lang-zh">每个任务都限制规划次数、工具调用、重试、token 和总时间。规划代理先给出初始计划。工具失败时只能有限次重试。然后返回已核实的部分结果、向顾客追问，或转人工。</span>
+            </p>
+          </article>
+        </div>
+
+        <h3><span class="lang-en">Model strategy</span><span class="lang-zh">模型策略</span></h3>
+        <p>
+          <span class="lang-en">The model setup is a choice per task: complexity, quality, latency, cost, and privacy. Some tasks use a hosted model API. Others fine-tune and deploy an open-source model. LoRA SFT and then DPO on Qwen is the later production strategy. This Pages demo does not download Qwen, run LoRA, or run DPO.</span>
+          <span class="lang-zh">模型方案按任务选择，考虑复杂度、质量、延迟、成本和数据隐私。有的任务用托管模型接口，有的任务微调并部署开源模型。先在 Qwen 上做 LoRA SFT，再用 DPO，是后续的生产策略。这个 Pages 演示不下载 Qwen，不运行 LoRA，也不运行 DPO。</span>
+        </p>
+        <p>
+          <span class="lang-en">SFT samples have a clear input and a target output: intent, routing, FAQ detection, tool selection, and argument extraction. A routing label can be a direct answer, a tool call, a handoff to the planner, or a request for clarification. A tool-calling sample includes the tool name and structured arguments. Samples start from human labels, then add reviewed conversations and online failures. A teacher model may draft extra examples, including missing parameters, empty tool results, and timeouts. Those examples are validated before use. Training and evaluation are split by session or user so they do not leak.</span>
+          <span class="lang-zh">SFT 的每条样本都有明确的输入和目标输出，用于意图、路由、常见问题识别、工具选择和参数抽取。路由标签可以是直接回答、调用工具、交给规划代理，或请求澄清。工具调用样本包含工具名和结构化参数。样本从人工标注开始，再加入复核过的对话和线上失败。教师模型可以补充缺参数、工具结果为空、超时等例子。这些例子先校验再用。训练和评测按会话或用户拆开，避免泄漏。</span>
+        </p>
+        <p>
+          <span class="lang-en">DPO then uses preference pairs. Asking for the delivery area is preferred to promising a date with no evidence. A complete, valid tool call is preferred to an incorrect or incomplete one. After deployment, wrong routing, invalid arguments, and unsupported answers are reviewed into the training data, the development test set, or the fixed regression set. The checks are routing accuracy, tool-call accuracy, task completion, answer accuracy, and critical cases.</span>
+          <span class="lang-zh">然后用 DPO 偏好对改进选择。缺少配送地区时先追问，优于在没有证据时承诺送达日期。参数完整的有效工具调用，优于错误或不完整的调用。部署之后，错误路由、无效参数和无证据的回答，经复核进入训练数据、开发测试集或固定回归集。检查项包括路由准确率、工具调用准确率、任务完成、回答准确率和关键用例。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="models"></div>
+          <figcaption>
+            <span class="lang-en">SFT, then DPO, then a review path back into data and eval. None of this runs in the browser demo.</span>
+            <span class="lang-zh">先 SFT，再 DPO，然后把问题复核回流到数据和评测。浏览器演示不运行这些步骤。</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="panel-evaluation" class="section-panel doc" role="tabpanel" aria-labelledby="nav-evaluation" hidden>
+      <div class="doc-wrap">
+        <p class="kicker"><span class="lang-en">Evaluation</span><span class="lang-zh">评测</span></p>
+        <h2><span class="lang-en">Standards, datasets, and the iteration loop</span><span class="lang-zh">标准、数据集和迭代闭环</span></h2>
+        <p class="callout">
+          <span class="lang-en">Deterministic demo. Synthetic catalog. No checkout, no model API, no training, and no live judge. The numbers below are the checked-in mock baseline, not live traffic and not a trained-model score. production_kpi and online_metrics stay null. Leaving Demo keeps the current conversation until you reload the page.</span>
+          <span class="lang-zh">确定性演示。合成目录。不能下单，不调用模型接口，不训练，也没有在线评判。下面的数字来自已入库的模拟基线，不是线上流量，也不是训练后模型的分数。production_kpi 和 online_metrics 保持 null。离开演示后，当前对话会保留到你刷新页面。</span>
+        </p>
+        <p>
+          <span class="lang-en">Business metrics show whether the agent delivers value. CA and PA metrics show where a problem sits. Efficiency metrics track cost and speed. Four datasets keep training, development, release checks, and production sampling apart. New issues go back into the set that should hold them.</span>
+          <span class="lang-zh">业务指标说明代理有没有带来价值。沟通代理和规划代理的指标用来定位问题。效率指标跟踪成本和速度。四套数据把训练、开发、发布检查和生产抽样分开。新问题回到应该接收它的那一套。</span>
+        </p>
+
+        <h3><span class="lang-en">Evaluation standards</span><span class="lang-zh">评测标准</span></h3>
+        <div class="pillar-grid">
+          <article class="pillar">
+            <h4><span class="lang-en">Business outcomes</span><span class="lang-zh">业务结果</span></h4>
+            <ul>
+              <li><span class="lang-en">Task resolution: was the shopper’s problem solved?</span><span class="lang-zh">任务解决：顾客的问题有没有被解决？</span></li>
+              <li><span class="lang-en">Satisfaction: a sample of shoppers rates the experience from 1 to 5. The response rate is tracked too.</span><span class="lang-zh">满意度：抽样请顾客按 1 到 5 打分，同时看回收率。</span></li>
+              <li><span class="lang-en">Transfer to a person is read together with task resolution. Fewer transfers is not a success if the problem was left unsolved.</span><span class="lang-zh">转人工要和任务解决一起看。转人工变少，并不等于问题已经解决。</span></li>
+              <li><span class="lang-en">Order conversion is measured with online experiments. This demo has no experiment and cannot check out.</span><span class="lang-zh">订单转化用在线实验衡量。这个演示没有实验，也不能下单。</span></li>
+            </ul>
+          </article>
+          <article class="pillar">
+            <h4><span class="lang-en">Communication agent</span><span class="lang-zh">沟通代理</span></h4>
+            <p>
+              <span class="lang-en">Understand, answer, assist, and communicate. Check the intent, the product, the constraints, and the chosen action. Answers should be accurate, complete, and based on product information or tool results. Recommendations should fit the need, and buying guidance should be appropriate. The conversation should stay clear, keep context, and ask when something is missing.</span>
+              <span class="lang-zh">理解、回答、导购、表达。检查意图、商品、约束和所选动作。回答应当准确、完整，并基于商品信息或工具结果。推荐应当符合需要，购买引导应当合适。对话应当清楚，记住上下文，并在缺信息时追问。</span>
+            </p>
+          </article>
+          <article class="pillar">
+            <h4><span class="lang-en">Planner agent</span><span class="lang-zh">规划代理</span></h4>
+            <p>
+              <span class="lang-en">Plan, execute, and integrate. The task should be split into the right steps, with dependencies understood. The tools or skills, the arguments, and the order should be valid. The agent should read the results and know whether to continue, ask, or return the verified information.</span>
+              <span class="lang-zh">拆解、执行、整合。任务应当拆成正确的步骤，并理解依赖。工具或技能、参数和顺序应当有效。代理应当读懂结果，并知道该继续、追问，还是返回已核实的信息。</span>
+            </p>
+          </article>
+          <article class="pillar">
+            <h4><span class="lang-en">Efficiency</span><span class="lang-zh">运行效率</span></h4>
+            <p>
+              <span class="lang-en">Cost, calls, and latency. Track the average cost and the number of model and tool calls for each completed task. Track token usage and end-to-end latency, which is how long the shopper waits. In the mock baseline, token totals stay null and latency is not reported as a production percentile.</span>
+              <span class="lang-zh">成本、调用和延迟。记录每个完成任务的平均成本，以及模型和工具调用次数。记录 token 用量和端到端延迟，也就是顾客要等多久。在模拟基线里，token 合计保持 null，延迟也不会被写成生产环境的分位数。</span>
+            </p>
+          </article>
+        </div>
+        <h4><span class="lang-en">How a case is scored</span><span class="lang-zh">一条用例如何打分</span></h4>
+        <ul>
+          <li><span class="lang-en">Exact items, including intent, product, constraints, and routing, are compared in code with the expected result.</span><span class="lang-zh">意图、商品、约束和路由这类明确项，用代码和期望结果对比。</span></li>
+          <li><span class="lang-en">Answer quality and recommendations use an LLM judge with a fixed checklist. People spot-check some of those scores and improve the checklist. This page does not call a judge. In the checked-in mock report, judge.available is false and judge.score is null. A null score is not a pass. The checklist ids in that report are grounded, constraints, and limitations.</span><span class="lang-zh">回答质量和推荐由另一个模型按固定清单打分。人工抽查其中一部分，并帮助改进清单。此页面不调用评判模型。已入库的模拟报告里 judge.available 为 false，judge.score 为 null。null 不算通过。那份报告里的清单编号是 grounded、constraints 和 limitations。</span></li>
+          <li><span class="lang-en">A critical error fails the case automatically: the wrong product, price, stock, or policy.</span><span class="lang-zh">关键错误直接判失败：商品错、价格错、库存错或政策错。</span></li>
+        </ul>
+        <p>
+          <span class="lang-en">The demo gate file is configs/gates_demo.json, profile demonstration_not_production. Its ids are schema_pass, no_unsupported_claims, no_unnecessary_planner, no_hard_violations, demo_success, and judge_required. judge_required is disabled, so it is skipped. Enabling it without a judge does not turn a null score into a pass.</span>
+          <span class="lang-zh">演示门禁文件是 configs/gates_demo.json，档位是 demonstration_not_production。编号为 schema_pass、no_unsupported_claims、no_unnecessary_planner、no_hard_violations、demo_success 和 judge_required。judge_required 是关闭的，因此跳过。没有评判模型时把它打开，也不会把 null 变成通过。</span>
+        </p>
+        <p>
+          <span class="lang-en">The release gate file is configs/release_gates.json. There are three gates. Every critical regression case must pass, and one failure is not cancelled by a gain elsewhere. The regression pass rate must stay within the configured drop from the same catalog version and snapshot, and a selected target issue must move from fail to pass. Unknown stays unknown. In the checked-in file, allowed_pass_rate_drop is 0.0 and core_regression_min_pass_rate is null. Latency or token cost must stay inside an explicit budget. latency_budget_ms, token_budget, and cost_budget are null. A null budget is not a pass and is not a measured P95. Mock latency is an offline proxy. Token totals stay null when the runtime does not report them. Offline gates can mark a build eligible for a gray check. They do not set production_release. That stays false until a real online batch exists.</span>
+          <span class="lang-zh">发布门禁文件是 configs/release_gates.json，共三道。每条 critical 回归用例都必须通过，一条失败不能被其他用例的提升抵消。回归通过率相对同一目录版本和快照的下降不得超过配置的幅度，被选中的目标问题要从失败变为通过。未知保持未知。已入库文件里 allowed_pass_rate_drop 是 0.0，core_regression_min_pass_rate 是 null。延迟或 token 成本必须落在明确预算内。latency_budget_ms、token_budget 和 cost_budget 都是 null。空预算不是通过，也不是测得的 P95。模拟延迟只是离线代理。运行时不报告 token 时，token 合计保持 null。离线门禁最多让一个构建有资格做灰度检查。它们不会把 production_release 设为 true。在存在真实线上批次之前，它保持 false。</span>
+        </p>
+
+        <h3><span class="lang-en">Datasets and how they are used</span><span class="lang-zh">数据集以及如何使用</span></h3>
+        <p>
+          <span class="lang-en">The interview names four sets: the training set, the development test set, the fixed acceptance set, and the online sample set. This repository maps them onto a pipeline split and three suites. The suite names are development, regression, and online_sample. A case can sit in more than one suite. Membership counts overlap, so do not add them and call that the number of cases. The pipeline split (train, val, test, regression, sealed) is a different label. It decides which scenario cards may become supervised-tuning rows. Do not read val or test as the development test set.</span>
+          <span class="lang-zh">访谈里的四套数据是训练集、开发测试集、固定验收集和线上抽样集。本仓库把它们对应到流程划分和三个套件。套件名是 development、regression 和 online_sample。一条用例可以同时属于多个套件。成员计数会重叠，不能相加当成用例总数。流程划分（train、val、test、regression、sealed）是另一套标签，用来决定哪些场景卡可以变成监督微调的行。不要把 val 或 test 当成开发测试集。</span>
+        </p>
+        <div class="theme-grid">
+          <article class="theme">
+            <h4><span class="lang-en">Training set</span><span class="lang-zh">训练集</span></h4>
+            <p>
+              <span class="lang-en">If a model is fine-tuned, it uses cleaned and labeled examples. Training data stays separate from evaluation data by user or conversation, so rows do not leak. Regression and sealed sessions stay out of training. The eval catalog does not write training rows. This page does not train. GPU training is not verified. The corpus is a demonstration, not evidence that a production model can be trained from it.</span>
+              <span class="lang-zh">如果微调模型，就使用清洗并标注过的样本。训练数据和评测数据按用户或会话分开，避免泄漏。regression 和 sealed 的会话不进入训练。评测目录不写训练行。此页面不训练。GPU 训练未经验证。语料只是演示，不能说明它足够训练生产模型。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">Development test set</span><span class="lang-zh">开发测试集</span></h4>
+            <p>
+              <span class="lang-en">This set is built mainly from online bad cases, plus related edge cases and new scenarios. It is used to find problems and test fixes. The suite name is development. It holds current issues, feature variants, and faults. A regression case that is also a robustness fault can sit in both suites.</span>
+              <span class="lang-zh">这套数据主要来自线上坏例，加上相关边界和新场景，用来发现问题并验证修复。套件名是 development。它包含当前问题、功能变体和故障。一条回归用例如果也是健壮性故障，可以同时属于两个套件。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">Fixed acceptance set</span><span class="lang-zh">固定验收集</span></h4>
+            <p>
+              <span class="lang-en">This set stays relatively stable. It covers core journeys and important failures, and each case has expected behavior. Before release, the old and new versions run on the same cases. Critical cases must pass, the target metrics must improve, and other key metrics must not regress significantly. The suite name is regression. critical is a flag inside that suite, not a fourth suite. The older name release_regression selects this suite and only the critical cases. capability_acceptance selects the regression suite. Promoting a case needs review metadata. data/eval/promotion.example.json has decision example_only, so it does not promote mem-long-correction. That case expects confirmed budget 13, a tombstone of the previous budget, and coverage of the whole session. Those are expected predicates, not a measured score in the mock baseline below.</span>
+              <span class="lang-zh">这套数据相对稳定。它覆盖核心路径和重要失败，每条用例都有期望行为。发布前在同一批用例上比较旧版和新版。关键用例必须通过，目标指标必须提升，其他关键指标不能明显退步。套件名是 regression。critical 是这个套件里的标记，不是第四个套件。旧名 release_regression 只选择其中的 critical 用例。capability_acceptance 选择 regression 套件。晋升用例需要复核记录。data/eval/promotion.example.json 的决策是 example_only，所以不会晋升 mem-long-correction。该用例期望已确认预算为 13、旧预算留下墓碑，并覆盖整段会话。这些是期望谓词，不是下面模拟基线里的实测分数。</span>
+            </p>
+          </article>
+          <article class="theme">
+            <h4><span class="lang-en">Online sample set</span><span class="lang-zh">线上抽样集</span></h4>
+            <p>
+              <span class="lang-en">Real conversations are sampled at random or by scenario, during a rollout and after release, to see live traffic and to find cases missing from offline tests. New issues go to the development test set. A representative case can be reviewed into the fixed acceptance set. The suite name is online_sample. It stays empty until a real deidentified batch is imported. Synthetic demos are not this suite. thanks-a, policy-returns, and search-sand are synthetic demos. data/eval/online_samples.example.json and data/eval/deidentified_samples.example.json are empty examples. There is no live online batch in this repository.</span>
+              <span class="lang-zh">真实对话按随机或按场景抽样，用在灰度和发布之后，用来查看真实流量，并发现离线测试没覆盖的情况。新问题进入开发测试集。有代表性的用例可以复核后加入固定验收集。套件名是 online_sample。在导入真实的脱敏批次之前，它是空的。合成演示不属于这个套件。thanks-a、policy-returns 和 search-sand 是合成演示。data/eval/online_samples.example.json 和 data/eval/deidentified_samples.example.json 是空示例。本仓库没有真实线上批次。</span>
+            </p>
+          </article>
+        </div>
+
+        <h3><span class="lang-en">Automated continuous iteration</span><span class="lang-zh">自动化持续迭代</span></h3>
+        <p>
+          <span class="lang-en">The closed loop is: train when fine-tuning, test on the development set, verify on the fixed acceptance set before release, sample online after release, and feed new issues back. Wrong routing, invalid arguments, and unsupported answers follow that same design. They can join the training data, the development test set, or the regression set, depending on the issue. The diagram is the design. The tables are the checked-in mock sample.</span>
+          <span class="lang-zh">闭环是：微调时训练，在开发测试集上试验，发布前用固定验收集验证，发布后做线上抽样，再把新问题送回去。错误路由、无效参数和无证据的回答走同一条设计。按问题本身，它们可以进入训练数据、开发测试集或回归集。这张图是设计。下面的表是已入库的模拟样本。</span>
+        </p>
+        <figure class="figure-card">
+          <div class="diagram-slot" data-diagram="iteration"></div>
+          <figcaption>
+            <span class="lang-en">Train, development, acceptance, online sample, then back. online_sample has no imported cases here.</span>
+            <span class="lang-zh">训练、开发、验收、线上抽样，然后回流。这里的 online_sample 没有导入的用例。</span>
+          </figcaption>
+        </figure>
+
+        <h3><span class="lang-en">Mock sample results</span><span class="lang-zh">模拟样本结果</span></h3>
+        <p>
+          <span class="lang-en">The dashboard reads baselines/mock_demo_v1.json and the eval catalog. evaluation_kind is mock_demo. The mode is mock. The threshold profile is demonstration_not_production. Expected route is the route on the scenario card. A mock pass means the checked-in code checks for that case passed, including the route check when the card defines one. direct_answer, clarification, human_escalation, and simple_skill are CA routes. complex_handoff is the PA route. Tool-call counts are the efficiency proxy that this baseline actually stores. Token usage is null, with reason unavailable_for_mock. Cases that exist only in the catalog, including mem-long-correction, are listed with no score.</span>
+          <span class="lang-zh">这块看板读取 baselines/mock_demo_v1.json 和评测目录。evaluation_kind 是 mock_demo。模式是 mock。阈值档位是 demonstration_not_production。期望路由是场景卡上的路由。模拟通过表示该用例已入库的代码检查通过，卡片定义了路由时也包括路由检查。direct_answer、clarification、human_escalation 和 simple_skill 是沟通代理的路由。complex_handoff 是规划代理的路由。工具调用次数是这份基线实际保存的效率代理。token 用量为 null，原因是 unavailable_for_mock。只存在于目录中的用例，包括 mem-long-correction，列出但不给分数。</span>
+        </p>
+        <div id="eval-dynamic">
+          <p class="note" id="eval-dynamic-status">
+            <span class="lang-en">Loading the checked-in mock sample.</span>
+            <span class="lang-zh">正在读取已入库的模拟样本。</span>
+          </p>
+        </div>
+      </div>
+    </section>
   </div>
   <dialog id="scenarios">
     <div class="trace-head">
