@@ -4,45 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <base href="__SHOPASSIST_BASE__">
-  <title>Demo Flagship Store</title>
+  <title>Shopping Assistant</title>
   <link rel="icon" href="favicon.svg">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <div class="app">
-    <header class="top">
-      <div class="brand">
-        <svg class="mark" viewBox="0 0 36 36" aria-hidden="true">
-          <rect x="3" y="8" width="30" height="22" rx="6" fill="#0e6e6b"/>
-          <path d="M10 8c0-4 16-4 16 0" fill="none" stroke="#f4efe6" stroke-width="2"/>
-          <circle cx="18" cy="19" r="4" fill="#f4efe6"/>
-        </svg>
-        <div>
-          <h1 class="eyebrow" id="brand-name">Demo Flagship Store</h1>
-          <p class="guest" id="guest">Demo guest</p>
-        </div>
-      </div>
-      <p class="banner" id="banner">Deterministic demo · synthetic catalog · no checkout</p>
-      <div class="top-actions">
-        <div class="langs" role="group" id="langs" aria-label="Language">
-          <button type="button" id="lang-en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" aria-pressed="false">中文</button>
-        </div>
-        <button type="button" class="ghost" id="open-scenarios">Supported scenarios</button>
+    <header class="app-header">
+      <h1 class="product-title" id="product-title">Shopping Assistant</h1>
+      <nav class="section-nav" id="section-nav" role="tablist" data-label-en="Demo sections" data-label-zh="演示分区">
+        <button type="button" id="nav-demo" role="tab" aria-selected="true" aria-controls="panel-demo">
+          <span class="lang-en">Demo</span><span class="lang-zh">演示</span>
+        </button>
+        <button type="button" id="nav-architecture" role="tab" aria-selected="false" aria-controls="panel-architecture" tabindex="-1">
+          <span class="lang-en">Architecture</span><span class="lang-zh">架构</span>
+        </button>
+        <button type="button" id="nav-evaluation" role="tab" aria-selected="false" aria-controls="panel-evaluation" tabindex="-1">
+          <span class="lang-en">Evaluation</span><span class="lang-zh">评测</span>
+        </button>
+      </nav>
+      <div class="langs" role="group" id="langs" aria-label="Language">
+        <button type="button" id="lang-en" aria-pressed="true">EN</button>
+        <button type="button" id="lang-zh" aria-pressed="false">中文</button>
       </div>
     </header>
-    <nav class="section-nav" id="section-nav" role="tablist" data-label-en="Demo sections" data-label-zh="演示分区">
-      <button type="button" id="nav-demo" role="tab" aria-selected="true" aria-controls="panel-demo">
-        <span class="lang-en">Demo</span><span class="lang-zh">演示</span>
-      </button>
-      <button type="button" id="nav-architecture" role="tab" aria-selected="false" aria-controls="panel-architecture" tabindex="-1">
-        <span class="lang-en">Architecture</span><span class="lang-zh">架构</span>
-      </button>
-      <button type="button" id="nav-evaluation" role="tab" aria-selected="false" aria-controls="panel-evaluation" tabindex="-1">
-        <span class="lang-en">Evaluation</span><span class="lang-zh">评测</span>
-      </button>
-    </nav>
-    <div id="panel-demo" class="columns section-panel" role="tabpanel" aria-labelledby="nav-demo">
+    <div id="panel-demo" class="section-panel demo-panel" role="tabpanel" aria-labelledby="nav-demo">
+      <div class="store-bar">
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 36 36" aria-hidden="true">
+            <rect x="3" y="8" width="30" height="22" rx="6" fill="#0e6e6b"/>
+            <path d="M10 8c0-4 16-4 16 0" fill="none" stroke="#f4efe6" stroke-width="2"/>
+            <circle cx="18" cy="19" r="4" fill="#f4efe6"/>
+          </svg>
+          <div>
+            <h2 class="eyebrow" id="brand-name">Demo Flagship Store</h2>
+            <p class="guest" id="guest">Demo guest</p>
+          </div>
+        </div>
+        <p class="banner" id="banner">Deterministic demo · synthetic catalog · no checkout</p>
+        <button type="button" class="ghost" id="open-scenarios">Supported scenarios</button>
+      </div>
+      <div class="columns">
       <section class="chat">
         <div id="transcript" aria-live="polite"></div>
         <div id="chips" class="chips" aria-label="Shortcuts"></div>
@@ -60,6 +62,7 @@
         <h2 id="trace-title">Execution trace</h2>
         <div id="trace-body"></div>
       </aside>
+      </div>
     </div>
     <section id="panel-architecture" class="section-panel doc" role="tabpanel" aria-labelledby="nav-architecture" hidden>
       <div class="doc-wrap">

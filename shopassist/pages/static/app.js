@@ -107,8 +107,9 @@ function setLocale(next) {
 function applyChrome() {
   const text = t();
   document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
-  document.title = locale === "zh" ? config.brand_zh : config.brand;
-  document.querySelector("#brand-name").textContent = document.title;
+  document.title = "Shopping Assistant";
+  document.querySelector("#product-title").textContent = document.title;
+  document.querySelector("#brand-name").textContent = locale === "zh" ? config.brand_zh : config.brand;
   document.querySelector("#guest").textContent = text.guest;
   document.querySelector("#banner").textContent = text.banner;
   document.querySelector("#langs").setAttribute("aria-label", text.language);
@@ -651,6 +652,7 @@ function showSection(name) {
     if (tab) tab.setAttribute("aria-selected", on ? "true" : "false");
     if (tab) tab.tabIndex = on ? 0 : -1;
   }
+  if (next !== "demo" && scenarios.open) scenarios.close();
 }
 
 function setSection(name) {
